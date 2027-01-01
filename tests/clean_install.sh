@@ -21,6 +21,13 @@ for _ in $(seq 50); do [[ $(root systemctl is-system-running 2>/dev/null) =~ run
 git ls-files -co --exclude-standard | tar -c -T - | root tar -x -C /home/me --one-top-level=repo
 root chown -R me:me /home/me/repo
 
+if [ "$(root getconf GNU_LIBC_VERSION | sed 's/.* 2\.//')" -lt 38 ]; then
+  out=$(me ./install.sh </dev/null 2>&1) && { echo "$out"; exit 1; }
+  grep -q 'too old' <<<"$out" || { echo "$out"; exit 1; }
+  ok "refuses this old system before changing anything"
+  echo "PASSED $image"
+  exit
+fi
 out=$(me ./install.sh </dev/null 2>&1) && { echo "$out"; exit 1; }
 grep -q 'Pair the speaker first' <<<"$out" || { echo "$out" | tail -20; exit 1; }
 ok "installs packages, then explains pairing"

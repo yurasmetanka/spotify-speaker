@@ -17,9 +17,9 @@ Spotify's Soloist program, its API key and the listening history are not in this
 
 ## Install
 
-Needs a Linux machine with Bluetooth at home (Ubuntu 24.04, Debian 12 or newer, or Raspberry Pi OS), a
-Spotify Premium account and a Bluetooth speaker. Log in as a normal user that may use `sudo`, not as
-root.
+Needs a Linux machine with Bluetooth at home, a Spotify Premium account and a Bluetooth speaker. The
+system must be Ubuntu 24.04, Debian 13, Raspberry Pi OS based on Debian 13, or newer. Log in as a normal
+user that may use `sudo`, not as root.
 
 1. Pair the speaker: put it in pairing mode, run `bluetoothctl`, and type `scan on`, then
    `pair ADDRESS` and `trust ADDRESS` with the address that shows up, then `quit`. (No

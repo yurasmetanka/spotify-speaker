@@ -21,9 +21,14 @@ ask() {   # ask QUESTION DEFAULT: prints the answer
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 
 # ---- what the system needs
+case $(uname -m) in x86_64 | aarch64 | armv7l) ;; *) die "Spotify has no player for this processor ($(uname -m))." ;; esac
+glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | sed 's/.* //')
+[ "$(printf '%s\n' 2.38 "${glibc:-0}" | sort -V | head -1)" = 2.38 ] ||
+  die "This system is too old for Spotify's player: it needs glibc 2.38, this has ${glibc:-another C library}." \
+    "Ubuntu 24.04, Debian 13 and Raspberry Pi OS based on Debian 13 are new enough."
 if command -v dpkg-query >/dev/null; then
   missing=()
-  for p in bluez pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth avahi-daemon python3-gi curl gcc libc6-dev iproute2; do
+  for p in bluez pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth avahi-daemon python3-gi curl libatomic1 gcc libc6-dev iproute2; do
     [ "$(dpkg-query -W -f '${db:Status-Status}' "$p" 2>/dev/null)" = installed ] || missing+=("$p")
   done
   if [ ${#missing[@]} -gt 0 ]; then
