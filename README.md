@@ -25,9 +25,11 @@ user that may use `sudo`, not as root.
    `pair ADDRESS` and `trust ADDRESS` with the address that shows up, then `quit`. (No
    `bluetoothctl` yet? Do step 3 first: it installs what is missing and then asks for this.)
 2. Create your own API key at https://developer.spotify.com/dashboard/soloist.
-3. In this folder, run:
+3. Get this repository and run the installer:
 
    ```sh
+   git clone https://github.com/yurasmetanka/spotify-speaker
+   cd spotify-speaker
    ./install.sh
    ```
 
@@ -115,3 +117,9 @@ Home network only, no login. The `Host` header must be one of the names in `PAGE
   | `repeat` | `off`, `context`, `track` |
 
   Everything except `here` answers 409 while Spotify is not using the speaker.
+
+## Licence
+
+[MIT](LICENSE). It covers this repository only: Spotify's Soloist player is Spotify's own software under
+its own terms, and the installer downloads it from Spotify. This project is not affiliated with Spotify
+or Marshall.
