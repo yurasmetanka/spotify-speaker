@@ -1,4 +1,4 @@
-"""Spotify on the Marshall speaker, through the server in this repository."""
+"""Spotify on a Bluetooth speaker, through the server in this repository."""
 
 from homeassistant.const import CONF_URL, Platform
 from homeassistant.core import HomeAssistant

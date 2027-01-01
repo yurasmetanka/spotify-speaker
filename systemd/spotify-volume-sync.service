@@ -1,10 +1,11 @@
 [Unit]
-Description=One volume for Spotify and the Marshall speaker
+Description=One volume for Spotify and the speaker
 PartOf=spotify-speaker.service
 After=spotify-speaker.service
 
 [Service]
-ExecStart=/usr/bin/python3 -I %h/.local/lib/soloist/volume-sync.py 00:00:00:00:00:00 %h/docker/appdata/spotify-speaker
+EnvironmentFile=%h/.config/spotify-speaker.env
+ExecStart=/usr/bin/python3 -I %h/.local/lib/soloist/volume-sync.py ${SPEAKER_MAC} %h/docker/appdata/spotify-speaker
 Restart=always
 RestartSec=5
 NoNewPrivileges=yes

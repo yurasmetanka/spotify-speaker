@@ -155,7 +155,7 @@ class SpeakerPlayer(SpeakerEntity, MediaPlayerEntity):
         try:
             await self.coordinator.client.command(command, value)
         except SpeakerError as err:
-            raise HomeAssistantError(f"Marshall: {err}") from err
+            raise HomeAssistantError(f"Spotify speaker: {err}") from err
 
     async def async_turn_on(self) -> None:
         """Bring Spotify to the speaker and play."""

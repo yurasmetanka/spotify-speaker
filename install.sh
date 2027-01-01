@@ -6,8 +6,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 lib=~/.local/lib/soloist
 units=~/.config/systemd/user
+settings=~/.config/spotify-speaker.env
 ha=${HA_CONFIG:-~/docker/appdata/homeassistant}
 restart=() notes=() reload=
+
+if [ ! -e "$settings" ]; then
+  install -D -m 600 settings.example.env "$settings"
+  echo "Fill in $settings, then run this again."
+  exit 1
+fi
 
 put() {   # put FILE TARGET: copy when different; succeeds only if it changed something
   cmp -s "$1" "$2" && return 1

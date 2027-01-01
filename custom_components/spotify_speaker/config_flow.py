@@ -50,7 +50,7 @@ class SpeakerConfigFlow(ConfigFlow, domain=DOMAIN):
                     return self.async_update_reload_and_abort(
                         self._get_reconfigure_entry(), data_updates={CONF_URL: url}
                     )
-                return self.async_create_entry(title="Marshall", data={CONF_URL: url})
+                return self.async_create_entry(title="Spotify speaker", data={CONF_URL: url})
         return self.async_show_form(
             step_id=step,
             data_schema=probatio.Schema(

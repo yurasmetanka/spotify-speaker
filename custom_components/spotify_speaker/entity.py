@@ -20,7 +20,5 @@ class SpeakerEntity(CoordinatorEntity[SpeakerCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Marshall",
-            model="Bluetooth speaker",
             configuration_url=coordinator.client.url,
         )

@@ -1,8 +1,8 @@
-# Spotify on the Marshall
+# Spotify speaker
 
-Plays Spotify on a Marshall speaker (Bluetooth) from the home server, without a phone. Pick
-**Marshall (server)** in any Spotify app, use the page at http://speaker.home.arpa, or use Home
-Assistant.
+Turns any Bluetooth speaker into a Spotify Connect device that plays from the home server, without a
+phone. Pick it in any Spotify app, use its web page, or use Home Assistant. The page is styled like a
+Marshall amp; nothing else depends on the speaker's brand or model.
 
 | Part | What it does |
 |---|---|
@@ -11,16 +11,16 @@ Assistant.
 | `player/lan-only.c` | Makes Spotify Connect advertise only the home network address |
 | `systemd/` | User services: the player (Spotify Soloist), the two helpers, a weekly player update |
 | `wireplumber/` | Audio settings: no login seat, no hidden second volume, stay on the speaker |
-| `custom_components/marshall_speaker/` | The Home Assistant integration |
+| `custom_components/spotify_speaker/` | The Home Assistant integration |
 
 Spotify's Soloist program, its API key and the listening history are not in this repository.
 
 ## Home Assistant
 
 After `./install.sh` and a restart of Home Assistant: **Settings > Devices & services > Add
-integration > Marshall Speaker**. The suggested address is right for this server.
+integration > Spotify Speaker**, then the address of the page.
 
-- **`media_player.marshall`**: play, pause, skip, seek, volume, shuffle, repeat, song and cover.
+- **`media_player.spotify_speaker`**: play, pause, skip, seek, volume, shuffle, repeat, song and cover.
   Changes arrive at once; nothing is polled.
 - **Off** means that Spotify is not using the speaker. What the account plays on other devices is
   not shown and cannot be controlled.
@@ -31,14 +31,23 @@ integration > Marshall Speaker**. The suggested address is right for this server
   ```yaml
   action: media_player.play_media
   target:
-    entity_id: media_player.marshall
+    entity_id: media_player.spotify_speaker
   data:
     media_content_type: music
     media_content_id: https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
   ```
 
-- **`binary_sensor.marshall_bluetooth`**: whether the speaker is connected. Off is normal when
-  nothing plays: the speaker sleeps after about 10 minutes.
+- **`binary_sensor.spotify_speaker_bluetooth`**: whether the speaker is connected. Off is normal when
+  nothing plays: many speakers sleep after a few minutes.
+
+## Settings
+
+`~/.config/spotify-speaker.env` holds everything about this speaker and home; `settings.example.env`
+explains each line. To use another speaker, pair it and change `SPEAKER_MAC` and `AUDIO_DEVICE`. Apply
+with `systemctl --user restart spotify-speaker` (stops the music).
+
+The two-way volume link needs a speaker that reports its volume over Bluetooth (AVRCP absolute
+volume). The server's Bluetooth adapter must be `hci0`.
 
 ## Change something
 
@@ -52,9 +61,8 @@ tests/e2e.py    # real page + fake player + throwaway Home Assistant in Docker, 
 ## New server
 
 1. Packages, Bluetooth and pairing: `~/docker/local/docs/setup.md`, "Bluetooth speaker".
-2. Adjust what belongs to this home in `systemd/`: the speaker's Bluetooth address, the network
-   interface, the page's address and name.
-3. `./install.sh`, then `systemctl --user start spotify-speaker-update` to download the player.
+2. `./install.sh` creates `~/.config/spotify-speaker.env`. Fill it in: see "Settings".
+3. `./install.sh` again, then `systemctl --user start spotify-speaker-update` to download the player.
 4. `~/.local/lib/soloist/soloist setup-api-key --data-dir ~/docker/appdata/spotify-speaker`
 5. `systemctl --user enable --now spotify-speaker spotify-volume-sync spotify-speaker-web spotify-speaker-update.timer`
 

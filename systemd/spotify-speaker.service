@@ -1,12 +1,13 @@
 [Unit]
-Description=Spotify player for the Marshall speaker
+Description=Spotify player for a Bluetooth speaker
 After=pipewire.service wireplumber.service
 Wants=pipewire.service wireplumber.service
 StartLimitIntervalSec=0
 
 [Service]
-Environment=LD_PRELOAD=%h/.local/lib/soloist/lan-only.so LAN_ONLY_IFACE=eth0
-ExecStart=%h/.local/lib/soloist/soloist --device-name "Marshall (server)" --audio-device bluez_output.00_00_00_00_00_00.1 --data-dir %h/docker/appdata/spotify-speaker --cache-dir %h/.cache/soloist --cache-size 2048 --initial-volume 30 --volume-passthrough --ws 127.0.0.1:0
+EnvironmentFile=%h/.config/spotify-speaker.env
+Environment=LD_PRELOAD=%h/.local/lib/soloist/lan-only.so
+ExecStart=%h/.local/lib/soloist/soloist --device-name "${DEVICE_NAME}" --audio-device ${AUDIO_DEVICE} --data-dir %h/docker/appdata/spotify-speaker --cache-dir %h/.cache/soloist --cache-size 2048 --initial-volume 30 --volume-passthrough --ws 127.0.0.1:0
 Restart=always
 RestartSec=10
 NoNewPrivileges=yes

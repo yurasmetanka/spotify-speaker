@@ -9,11 +9,11 @@ import urllib.error, urllib.parse, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB, HA = "127.0.0.1:18097", "http://127.0.0.1:18123"
-NAME, PLAYER, BT = "spotify-marshall-e2e", "media_player.marshall", "binary_sensor.marshall_bluetooth"
+NAME, PLAYER, BT = "spotify-speaker-e2e", "media_player.spotify_speaker", "binary_sensor.spotify_speaker_bluetooth"
 image = os.environ.get("HA_IMAGE") or subprocess.run(
     ["docker", "inspect", "-f", "{{.Image}}", "homeassistant"],
     capture_output=True, text=True, check=True).stdout.strip()
-tmp = pathlib.Path(tempfile.mkdtemp(prefix="marshall-e2e-"))
+tmp = pathlib.Path(tempfile.mkdtemp(prefix="spotify-speaker-e2e-"))
 data, config, token, web = tmp / "data", tmp / "config", None, None
 
 
@@ -53,7 +53,7 @@ def same(what, got, want):
 def start_web():
     global web
     web = subprocess.Popen([sys.executable, "-I", str(tmp / "player/web.py"), WEB, "127.0.0.1",
-                            "00:00:00:00:00:00", str(data)], stderr=subprocess.DEVNULL)
+                            "00:00:00:00:00:00", str(data), "Test speaker"], stderr=subprocess.DEVNULL)
 
 
 def state(entity=PLAYER):
@@ -107,14 +107,14 @@ def main():
     wait("Home Assistant is ready", lambda: http("GET", f"{HA}/api/config")[1]["state"] == "RUNNING", 120)
 
     flows = f"{HA}/api/config/config_entries/flow"
-    flow = http("POST", flows, {"handler": "marshall_speaker"})[1]
+    flow = http("POST", flows, {"handler": "spotify_speaker"})[1]
     same("form", (flow["type"], flow["step_id"]), ("form", "user"))
     bad = http("POST", f"{flows}/{flow['flow_id']}", {"url": "127.0.0.1:1"})[1]
     same("wrong address is explained", bad["errors"], {"base": "cannot_connect"})
     bad = http("POST", f"{flows}/{flow['flow_id']}", {"url": "ftp://x"})[1]
     same("nonsense address is explained", bad["errors"], {"url": "invalid_url"})
     done = http("POST", f"{flows}/{flow['flow_id']}", {"url": WEB})[1]
-    same("added", (done["type"], done["title"]), ("create_entry", "Marshall"))
+    same("added", (done["type"], done["title"]), ("create_entry", "Spotify speaker"))
     entry = done["result"]["entry_id"]
 
     wait("off while not in use", is_("off"))
@@ -179,7 +179,7 @@ def main():
     wait("gone after removal", lambda: http("GET", f"{HA}/api/states/{PLAYER}")[0] == 404)
     log = subprocess.run(["docker", "logs", NAME], capture_output=True, text=True)
     bad = [l for l in (log.stdout + log.stderr).splitlines()
-           if "marshall" in l.lower() and ("ERROR" in l or "Traceback" in l or "WARNING" in l)
+           if "spotify_speaker" in l.lower() and ("ERROR" in l or "Traceback" in l or "WARNING" in l)
            and "not been tested by Home Assistant" not in l and "Not connected" not in l]
     print("\n".join(["log lines about the integration:", *bad]) if bad else "ok   clean log")
 

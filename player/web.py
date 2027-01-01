@@ -1,8 +1,8 @@
 #!/usr/bin/python3
-"""Web page for the Spotify player on the Marshall: now playing, controls, history.
+"""Web page for the Spotify player on the speaker: now playing, controls, history.
 
 Follows "soloist ctl trace", keeps a listening history in SQLite and serves web/index.html.
-Usage: web.py ADDR:PORT HOSTNAME SPEAKER_MAC DATA_DIR
+Usage: web.py ADDR:PORT HOSTNAME SPEAKER_MAC DATA_DIR DEVICE_NAME
 
 Soloist also reports, and "ctl" also controls, playback on the account's other devices. The page
 shows, records and controls playback only while this player is the active device.
@@ -14,7 +14,7 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
-ADDR, HOST, MAC, DATA = sys.argv[1:5]
+ADDR, HOST, MAC, DATA, NAME = sys.argv[1:6]
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOLOIST = os.path.join(HERE, "soloist")
 DB = os.path.join(DATA, "history", "history.db")
@@ -182,7 +182,7 @@ def stats():
 # ---------------------------------------------------------------- live state
 
 def snapshot():
-    s = {"active": state["active"], "speaker": speaker, "expires": expires, "now": time.time() * 1000}
+    s = {"name": NAME, "active": state["active"], "speaker": speaker, "expires": expires, "now": time.time() * 1000}
     if state["active"]:          # what plays on other devices stays private
         s.update({k: v for k, v in state.items() if k != "active"}, queue=upnext)
     return s
