@@ -1,0 +1,13 @@
+[Unit]
+Description=Update Spotify Soloist (builds expire 90 days after their build date)
+
+[Service]
+Type=oneshot
+RuntimeDirectory=soloist-update
+WorkingDirectory=%t/soloist-update
+ExecStart=/usr/bin/curl -fsSL --retry 5 --retry-delay 30 -o s.tgz https://soloist-builds.spotifycdn.com/soloist_release_x86_64.tar.gz
+ExecStart=/usr/bin/tar -xzf s.tgz --no-same-owner soloist
+ExecStart=%t/soloist-update/soloist --version
+ExecStart=/usr/bin/install -m 755 soloist %h/.local/lib/soloist/soloist.new
+ExecStart=/usr/bin/mv -f %h/.local/lib/soloist/soloist.new %h/.local/lib/soloist/soloist
+ExecStart=/usr/bin/systemctl --user try-restart spotify-speaker.service

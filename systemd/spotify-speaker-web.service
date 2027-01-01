@@ -1,0 +1,15 @@
+[Unit]
+Description=Web page for the Spotify player on the Marshall
+PartOf=spotify-speaker.service
+After=spotify-speaker.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/.local/lib/soloist/web.py 127.0.0.1:8097 speaker.home.arpa 00:00:00:00:00:00 %h/docker/appdata/spotify-speaker
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=spotify-speaker.service
