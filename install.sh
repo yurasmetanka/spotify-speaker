@@ -94,6 +94,8 @@ put() {   # put FILE TARGET: copy when different; succeeds only if it changed so
   echo "updated $2"
 }
 
+if put player/accounts.py "$lib/accounts.py"; then restart+=(spotify-volume-sync spotify-speaker-web); fi
+put player/forget-login.sh "$lib/forget-login.sh" || true
 if put player/volume-sync.py "$lib/volume-sync.py"; then restart+=(spotify-volume-sync); fi
 if put player/web.py "$lib/web.py"; then restart+=(spotify-speaker-web); fi
 put player/web/index.html "$lib/web/index.html" || true

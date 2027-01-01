@@ -7,6 +7,7 @@ StartLimitIntervalSec=0
 [Service]
 EnvironmentFile=%h/.config/spotify-speaker.env
 Environment=LD_PRELOAD=%h/.local/lib/soloist/lan-only.so
+ExecStartPre=/bin/sh %h/.local/lib/soloist/forget-login.sh ${DATA_DIR}
 ExecStart=%h/.local/lib/soloist/soloist --device-name "${DEVICE_NAME}" --audio-device ${AUDIO_DEVICE} --data-dir ${DATA_DIR} --cache-dir %h/.cache/soloist --cache-size 2048 --initial-volume 30 --volume-passthrough --ws 127.0.0.1:0
 Restart=always
 RestartSec=10

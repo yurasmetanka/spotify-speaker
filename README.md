@@ -6,8 +6,9 @@ Marshall amp; nothing else depends on the speaker's brand or model.
 
 | Part | What it does |
 |---|---|
-| `player/volume-sync.py` | One volume for Spotify and the speaker, the speaker's own buttons, wakes the speaker on demand, frees it after 10 minutes of pause |
+| `player/volume-sync.py` | One volume for Spotify and the speaker, the speaker's own buttons, wakes the speaker on demand, signs out guests after 10 minutes without music |
 | `player/web.py`, `player/web/` | The page: now playing, controls, history. Also the API for Home Assistant |
+| `player/accounts.py`, `player/forget-login.sh` | Tells the owner from guests, deletes a guest's login |
 | `player/lan-only.c` | Makes Spotify Connect advertise only the home network address |
 | `systemd/` | User services: the player (Spotify Soloist), the two helpers, a weekly player update |
 | `wireplumber/` | Audio settings for WirePlumber 0.4 and 0.5: no login seat, no hidden second volume, stay on the speaker |
@@ -91,13 +92,27 @@ volume). The Bluetooth adapter must be `hci0`.
 do nothing otherwise, so they never touch music on your other devices. Each press is logged:
 `journalctl --user -u spotify-volume-sync`.
 
+**Guests.** Anyone on the home network can pick the speaker in their own Spotify app. Spotify's player keeps
+only one login: a guest replaces yours and stays signed in, also after leaving your home. So:
+
+- A guest who has not played on the speaker for 10 minutes is signed out: their login is deleted and the
+  player restarts. The page also shows a **Remove guest** button, for guests who leave while music plays.
+- To use the speaker yourself after a guest, pick it in Spotify once at home. Until then the page and Home
+  Assistant cannot start music.
+- The owner is never signed out, however long the pause. While paused, Spotify may show the speaker as in
+  use to others; turning it off in Home Assistant frees it.
+
+The first account that signs in is the owner. To change that, or to add family members, edit `owners` in
+`DATA_DIR`: one Spotify user name per line, as in `journalctl --user -u spotify-speaker | grep "logged in"`.
+The page cannot change it, because it has no login.
+
 ## Change something
 
 Edit here, not the installed copies in `~/.local/lib/soloist`, then:
 
 ```sh
 tests/e2e.py              # real page, fake player, throwaway Home Assistant; about a minute
-tests/buttons.py          # the speaker's buttons, with a fake speaker and player; seconds
+tests/helpers.py          # the speaker's buttons and guests, with a fake speaker and player; a minute
 tests/clean_install.sh    # the installer on an empty Ubuntu; or: clean_install.sh debian:trixie
 ./install.sh              # copies what changed; never interrupts the music
 ```
@@ -115,13 +130,14 @@ Home network only, no login. The `Host` header must be one of the names in `PAGE
   |---|---|
   | `here` | nothing, or a Spotify URI: bring playback to the speaker |
   | `release` | stop and free the speaker |
+  | `forget` | sign out the guest; 409 if the owner or nobody is signed in |
   | `play`, `pause`, `next`, `prev` | |
   | `volume` | 0 to 100 |
   | `seek` | milliseconds |
   | `shuffle` | `true`, `false` |
   | `repeat` | `off`, `context`, `track` |
 
-  Everything except `here` answers 409 while Spotify is not using the speaker.
+  Everything except `here` and `forget` answers 409 while Spotify is not using the speaker.
 
 ## Licence
 

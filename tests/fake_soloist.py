@@ -5,7 +5,7 @@ import fcntl, json, os, sys, time
 data, cmd, args = sys.argv[3], sys.argv[4], sys.argv[5:]
 PATH = os.path.join(data, "fake.json")
 START = {"active": False, "status": "paused", "uri": "spotify:track:" + "A" * 22, "pos": 0,
-         "at": 0, "volume": 30, "shuffle": False, "repeat": "off"}
+         "at": 0, "volume": 30, "shuffle": False, "repeat": "off", "user": "owner"}
 
 
 def load():
@@ -30,13 +30,19 @@ def event(s):
 
 if cmd == "trace":
     old = load()
-    print("auth", json.dumps({"type": "auth_state", "is_active": old["active"]}), flush=True)
+    def auth(s):
+        print("auth", json.dumps({"type": "auth_state", "logged_in": bool(s["user"]),
+                                  "is_active": s["active"]}), flush=True)
+
+    auth(old)
     print("state", json.dumps(event(old)), flush=True)
     while True:
         time.sleep(0.05)
         s = load()
         if s != old:
-            if s["active"] != old["active"]:
+            if s["user"] != old["user"]:
+                auth(s)
+            elif s["active"] != old["active"]:
                 print("x", json.dumps({"type": "device_changed", "is_active": s["active"]}), flush=True)
             print("x", json.dumps(event(s)), flush=True)
             old = s
@@ -57,6 +63,8 @@ else:
             s["status"] = "playing"
             if args:
                 s.update(uri="spotify:track:" + "P" * 22, pos=0)
+        elif cmd == "login":       # not a real command: someone picks the speaker in their app
+            s.update(user=args[0] if args else None, active=False, status="paused")
         elif cmd == "pause":
             s["status"] = "paused"
         elif cmd in ("next", "prev"):

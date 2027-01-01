@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import accounts
 
 ADDR, HOSTS, MAC, DATA, NAME, IFACE = sys.argv[1:7]
 HOSTS = HOSTS.lower().split()
@@ -23,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOLOIST = os.path.join(HERE, "soloist")
 DB = os.path.join(DATA, "history", "history.db")
 DEV = "/org/bluez/hci0/dev_" + MAC.replace(":", "_")
-UNIT = "spotify-speaker.service"
+UNIT = accounts.UNIT
 COUNTS = 30                      # s of listening that make a play
 URI = re.compile(r"spotify:(track|episode):[A-Za-z0-9]{22}")
 PLAYABLE = re.compile(r"spotify:(track|episode|album|playlist):[A-Za-z0-9]{22}")
@@ -35,6 +37,7 @@ state = {"active": False, "status": "paused", "item": None, "position": None, "v
          "shuffle": False, "repeat": "off", "quality": None, "context": None}
 speaker = {"connected": None, "since": None}
 upnext, expires = [], None
+guest = False                    # a guest is signed in to the player
 cur, last_tick = None, 0.0       # the play being recorded
 
 
@@ -186,7 +189,7 @@ def stats():
 # ---------------------------------------------------------------- live state
 
 def snapshot():
-    s = {"name": NAME, "active": state["active"], "speaker": speaker, "expires": expires, "now": time.time() * 1000}
+    s = {"name": NAME, "active": state["active"], "speaker": speaker, "guest": guest, "expires": expires, "now": time.time() * 1000}
     if state["active"]:          # what plays on other devices stays private
         s.update({k: v for k, v in state.items() if k != "active"}, queue=upnext)
     return s
@@ -281,6 +284,16 @@ def handle(ev):
     broadcast()
 
 
+def check_guest():
+    global guest
+    time.sleep(1)                # the log line may come a little later than the event
+    try:
+        guest = accounts.is_guest(DATA)
+    except (subprocess.SubprocessError, OSError) as e:
+        log("could not check the account:", e)
+    broadcast()
+
+
 def follow():
     while True:
         p = subprocess.Popen([SOLOIST, "ctl", "-D", DATA, "trace"], stdout=subprocess.PIPE,
@@ -292,6 +305,8 @@ def follow():
             except (ValueError, AttributeError) as e:
                 log("skipped an event:", e)
                 continue
+            if ev.get("type") == "auth_state":
+                threading.Thread(target=check_guest, daemon=True).start()
             if ev.get("type") not in ("position_sync", "volume_changed"):
                 refresh.set()
         p.wait()
@@ -415,6 +430,12 @@ def command(b):
                     break
                 time.sleep(0.1)
         args = ["play"] + ([val] if val else [])
+    elif act == "forget":        # checked again here: the page cannot sign out the owner
+        if not accounts.is_guest(DATA):
+            return 409, "No guest is signed in"
+        accounts.forget(DATA)
+        log("the page signs out the guest")
+        return 200, "ok"
     elif not state["active"]:    # never touch the owner's phone
         return 409, "The speaker is not in use"
     elif act in ("play", "pause", "next", "prev"):

@@ -13,13 +13,15 @@ The speaker's play/pause and skip buttons reach Spotify through a media player r
 Without one, BlueZ types them on a virtual keyboard that nothing reads on a server. The speaker is
 told whether music plays: its play/pause button needs that to know which of the two to send.
 
-A paused player stays "in use" in Spotify and blocks other people, so it is released after
-RELEASE seconds of pause.
+A guest who picked the speaker stays signed in and could use it from anywhere after leaving. So the
+player forgets a guest who has not played here for FORGET seconds. The owner is never signed out.
 """
 import json, os, subprocess, sys, time
 import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import accounts
 
 MAC, DATA = sys.argv[1], sys.argv[2]
 SOLOIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "soloist")
@@ -27,7 +29,7 @@ DEV = "/dev_" + MAC.replace(":", "_")
 SINK = "bluez_output." + MAC.replace(":", "_")
 TRANSPORT = "org.bluez.MediaTransport1"
 DEVICE = "org.bluez.Device1"
-RELEASE = 600    # s of pause after which other people can use the speaker
+FORGET = 600     # s without music after which a guest is signed out
 TRIES = 4        # connection attempts per request; then playback stays paused
 GRACE = 2.5      # s after activation in which Spotify's own level is ignored
 ECHO = 1.5       # s in which a reply to our own change is not a new change
@@ -40,7 +42,7 @@ wanted = None                    # slider value waiting to be applied
 grace_until = 0.0
 sent_speaker = sent_slider = (None, 0.0)
 push_timer = 0
-release_timer = 0
+idle_timer = 0
 active = playing = False         # Spotify uses this player / is playing on it
 linked = connecting = held = False   # speaker connected / attempt running / playback waits for it
 told = None                          # playback status the speaker knows
@@ -148,27 +150,40 @@ def speaker_ready(left):
     return False
 
 
-def watch_pause():
-    """(Re)start the countdown to releasing the player; stop it while it plays or is not ours."""
-    global release_timer
-    if release_timer:
-        GLib.source_remove(release_timer)
-        release_timer = 0
-    if active and not playing:
-        release_timer = GLib.timeout_add_seconds(RELEASE, release)
+def watch_idle(restart=False):
+    """Count down to forgetting a guest while nothing plays here. Only music stops the countdown:
+    what the guest does on other devices must not keep them signed in."""
+    global idle_timer
+    if idle_timer and (playing or restart):
+        GLib.source_remove(idle_timer)
+        idle_timer = 0
+    if not playing and not idle_timer:
+        idle_timer = GLib.timeout_add_seconds(FORGET, forget_guest)
 
 
-def release():
-    global release_timer
-    release_timer = 0
-    try:                         # ask the player itself: never cut off music
-        now = json.loads(ctl("now", "--json").stdout)
-        if now.get("is_active") and now.get("status") == "paused":
-            ok = ctl("deactivate").returncode == 0
-            log("paused for long: released the player" if ok else "could not release the player")
-    except (subprocess.SubprocessError, ValueError) as e:
-        log("could not check the player:", e)
-    watch_pause()                # still active: try again later
+def forget_guest():
+    global idle_timer
+    idle_timer = 0
+    try:
+        if not accounts.is_guest(DATA):
+            return False         # the next event starts a new countdown
+        out = ctl("now", "--json").stdout      # ask the player itself: never cut off music
+        now = json.loads(out) if out.strip() else {}
+        if not now.get("is_active") or now.get("status") == "paused":
+            log("a guest has not played for long: signing them out")
+            accounts.forget(DATA)
+    except (subprocess.SubprocessError, OSError, ValueError) as e:
+        log("could not sign out the guest:", e)
+    watch_idle()                 # not done: try again later
+    return False
+
+
+def on_login():
+    try:
+        if accounts.first_owner(DATA):
+            log("the account that is signed in now owns the speaker")
+    except (subprocess.SubprocessError, OSError) as e:
+        log("could not check the account:", e)
     return False
 
 
@@ -180,7 +195,7 @@ def on_active(now):
         connect_speaker()
     else:
         playing = held = False
-    watch_pause()
+    watch_idle()
 
 
 def on_status(status):
@@ -188,7 +203,7 @@ def on_status(status):
     # Soloist also reports, and "ctl" also controls, playback on the account's other devices.
     # Never touch those: act only while this player is the active one.
     playing = active and status == "playing"
-    watch_pause()
+    watch_idle()
     if playing and not linked:
         hold_playback()
         connect_speaker()
@@ -365,12 +380,15 @@ def start_trace():
                 on_active(bool(ev.get("is_active")))
             elif kind == "auth_state":     # sent first: the state we joined, not a request
                 active = bool(ev.get("is_active"))
-                watch_pause()
+                playing = playing and active
+                watch_idle(restart=True)       # also sent when someone else signs in
+                if ev.get("logged_in"):
+                    GLib.timeout_add_seconds(1, on_login)   # the log line may come a little later
             elif kind == "playback_state":
                 now = active and ev.get("status") == "playing"
                 if now != playing:         # the first one tells what was going on before us
                     playing = now
-                    watch_pause()
+                    watch_idle()
             elif kind == "playback_changed":
                 on_status(ev.get("status"))
             elif kind == "volume_changed" and isinstance(ev.get("volume"), int):
