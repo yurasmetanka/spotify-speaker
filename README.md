@@ -10,15 +10,46 @@ Marshall amp; nothing else depends on the speaker's brand or model.
 | `player/web.py`, `player/web/` | The page: now playing, controls, history. Also the API for Home Assistant |
 | `player/lan-only.c` | Makes Spotify Connect advertise only the home network address |
 | `systemd/` | User services: the player (Spotify Soloist), the two helpers, a weekly player update |
-| `wireplumber/` | Audio settings: no login seat, no hidden second volume, stay on the speaker |
+| `wireplumber/` | Audio settings for WirePlumber 0.4 and 0.5: no login seat, no hidden second volume, stay on the speaker |
 | `custom_components/spotify_speaker/` | The Home Assistant integration |
 
 Spotify's Soloist program, its API key and the listening history are not in this repository.
 
+## Install
+
+Needs a Linux machine with Bluetooth at home (Ubuntu 24.04, Debian 12 or newer, or Raspberry Pi OS), a
+Spotify Premium account and a Bluetooth speaker. Log in as a normal user that may use `sudo`, not as
+root.
+
+1. Pair the speaker: put it in pairing mode, run `bluetoothctl`, and type `scan on`, then
+   `pair ADDRESS` and `trust ADDRESS` with the address that shows up, then `quit`. (No
+   `bluetoothctl` yet? Do step 3 first: it installs what is missing and then asks for this.)
+2. Create your own API key at https://developer.spotify.com/dashboard/soloist.
+3. In this folder, run:
+
+   ```sh
+   ./install.sh
+   ```
+
+   It installs the packages, asks which speaker to use and what to call it, downloads the player from
+   Spotify, asks for the API key and starts everything.
+4. Pick the speaker in the Spotify app, on the same network. The page is at http://speaker.local:8097.
+
+The page has no login: anyone on the home network can use it. Don't make it reachable from the internet.
+
 ## Home Assistant
 
-After `./install.sh` and a restart of Home Assistant: **Settings > Devices & services > Add
-integration > Spotify Speaker**. The suggested address, http://speaker.local:8097, is the default.
+Made for and tested with Home Assistant 2026.12.
+
+1. Home Assistant on this machine: set `HA_CONFIG` in the settings to its configuration folder and run
+   `./install.sh`. On another machine: copy `custom_components/spotify_speaker` into the
+   `custom_components` folder of its configuration.
+2. Restart Home Assistant.
+3. **Settings > Devices & services > Add integration > Spotify Speaker**. The suggested address is the
+   page's default one. If Home Assistant cannot find a `.local` name, use the machine's IP address, such
+   as `http://192.168.1.10:8097`.
+
+What you get:
 
 - **`media_player.spotify_speaker`**: play, pause, skip, seek, volume, shuffle, repeat, song and cover.
   Changes arrive at once; nothing is polled.
@@ -43,37 +74,32 @@ integration > Spotify Speaker**. The suggested address, http://speaker.local:809
 ## Settings
 
 `~/.config/spotify-speaker.env` holds everything about this speaker and home; `settings.example.env`
-explains each line. To use another speaker, pair it and change `SPEAKER_MAC` and `AUDIO_DEVICE`. Apply
-with `systemctl --user restart spotify-speaker` (stops the music).
+explains each line. Apply changes with `systemctl --user restart spotify-speaker` (stops the music). To use
+another speaker, pair it and change `SPEAKER_MAC` and `AUDIO_DEVICE`.
 
-The page is at http://speaker.local:8097. The page itself announces that name on the home network
-(Avahi must be running, as on most Linux systems). `PAGE_HOST` changes it: another `.local` name, a
-name from your own DNS, or several, separated by spaces. Behind a reverse proxy on port 80, the address
-has no port: route the name to `PAGE_LISTEN` and keep the `Host` header.
+**The page's address** is `PAGE_HOST`. Names ending in `.local` are announced on the home network by the
+page itself, through Avahi. You can use another `.local` name, a name from your own DNS, or several,
+separated by spaces. The IP address always works. For an address without a port, put a reverse proxy on
+port 80 in front of `PAGE_LISTEN` and let it pass on the `Host` header.
 
-The two-way volume link needs a speaker that reports its volume over Bluetooth (AVRCP absolute
-volume). The server's Bluetooth adapter must be `hci0`.
+**The two-way volume link** needs a speaker that reports its volume over Bluetooth (AVRCP absolute
+volume). The Bluetooth adapter must be `hci0`.
 
 ## Change something
 
-Edit here, not in `~/.local/lib/soloist`, then:
+Edit here, not the installed copies in `~/.local/lib/soloist`, then:
 
 ```sh
-tests/e2e.py    # real page + fake player + throwaway Home Assistant in Docker, about a minute
-./install.sh    # copies what changed; never interrupts the music
+tests/e2e.py              # real page, fake player, throwaway Home Assistant; about a minute
+tests/clean_install.sh    # the installer on an empty Ubuntu; or: clean_install.sh debian:trixie
+./install.sh              # copies what changed; never interrupts the music
 ```
 
-## New server
-
-1. Packages, Bluetooth and pairing: `~/docker/local/docs/setup.md`, "Bluetooth speaker".
-2. `./install.sh` creates `~/.config/spotify-speaker.env`. Fill it in: see "Settings".
-3. `./install.sh` again, then `systemctl --user start spotify-speaker-update` to download the player.
-4. `~/.local/lib/soloist/soloist setup-api-key --data-dir ~/docker/appdata/spotify-speaker`
-5. `systemctl --user enable --now spotify-speaker spotify-volume-sync spotify-speaker-web spotify-speaker-update.timer`
+Both tests need Docker. The first one also needs a Home Assistant image: see `HA_IMAGE` in it.
 
 ## API of the page
 
-Home network only, no login. The `Host` header must be one of the names in `PAGE_HOST`.
+Home network only, no login. The `Host` header must be one of the names in `PAGE_HOST` or an IP address.
 
 - `GET /events`: server-sent events, `state` (now and after every change) and `stats`.
 - `POST /do` with the header `X-Speaker: 1` and `{"do": ..., "value": ...}`:

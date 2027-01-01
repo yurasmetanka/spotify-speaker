@@ -10,7 +10,7 @@ INTERFACE through Avahi (mDNS); others need DNS.
 Soloist also reports, and "ctl" also controls, playback on the account's other devices. The page
 shows, records and controls playback only while this player is the active device.
 """
-import fcntl, json, os, queue, re, socket, sqlite3, struct, subprocess, sys, threading, time
+import fcntl, ipaddress, json, os, queue, re, socket, sqlite3, struct, subprocess, sys, threading, time
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import gi
@@ -458,8 +458,14 @@ class Web(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def known(self):             # stops other sites that point a name at this address
-        if (self.headers.get("Host") or "").split(":")[0].lower() in HOSTS:
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
+        if host in HOSTS:
             return True
+        try:
+            ipaddress.ip_address(host)       # a bare address is not such a name
+            return True
+        except ValueError:
+            pass
         self.close_connection = True
         self.send(421, {"error": "Unknown host"})
         return False
