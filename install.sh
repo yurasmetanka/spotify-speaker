@@ -18,6 +18,10 @@ ask() {   # ask QUESTION DEFAULT: prints the answer
 }
 
 [ "$(id -u)" != 0 ] || die "Run this as your normal user, not as root."
+if gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) && [ "$gitdir" != "$(realpath "$(git rev-parse --git-common-dir)")" ]; then
+  die "This is a git worktree: installing from here would make the speaker differ from the main folder." \
+    "Merge to main first, then pull and run install.sh in $(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+fi
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 
 # ---- what the system needs

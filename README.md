@@ -108,7 +108,8 @@ The page cannot change it, because it has no login.
 
 ## Change something
 
-Edit here, not the installed copies in `~/.local/lib/soloist`, then:
+The speaker runs installed copies in `~/.local/lib/soloist`. Never edit those: edit here and test, merge to
+`main`, then run `./install.sh` in the main folder. It refuses to run in a git worktree.
 
 ```sh
 tests/e2e.py              # real page, fake player, throwaway Home Assistant; about a minute

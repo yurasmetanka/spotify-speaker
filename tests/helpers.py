@@ -94,7 +94,8 @@ def sign_in(user):
 
 
 def signed_out():
-    return not any((tmp / "data" / d).exists() for d in ("cache", "settings", "forget-login"))
+    return not any((tmp / "data" / d).exists() for d in ("cache", "settings", "forget-login")) and \
+        json.loads((tmp / "data/fake.json").read_text())["user"] is None
 
 
 def page_guest():
