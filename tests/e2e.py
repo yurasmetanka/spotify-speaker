@@ -2,17 +2,21 @@
 """End-to-end test: the real web.py with a fake player, and a throwaway Home Assistant.
 
 Needs Docker and python3-gi. Uses the image of the running Home Assistant unless HA_IMAGE is set.
-Never touches the real player, speaker or Home Assistant.
+Never touches the real player, speaker or Home Assistant. For a minute, the fake player's page is
+reachable on the home network as spotify-speaker-e2e.local:18097, to test the .local name.
 """
-import json, os, pathlib, shutil, sqlite3, subprocess, sys, tempfile, time
+import json, os, pathlib, shutil, socket, sqlite3, subprocess, sys, tempfile, time
 import urllib.error, urllib.parse, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-WEB, HA = "127.0.0.1:18097", "http://127.0.0.1:18123"
+WEB, HA = "spotify-speaker-e2e.local:18097", "http://127.0.0.1:18123"
 NAME, PLAYER, BT = "spotify-speaker-e2e", "media_player.spotify_speaker", "binary_sensor.spotify_speaker_bluetooth"
 image = os.environ.get("HA_IMAGE") or subprocess.run(
     ["docker", "inspect", "-f", "{{.Image}}", "homeassistant"],
     capture_output=True, text=True, check=True).stdout.strip()
+LOCAL = WEB.split(":")[0]
+IFACE = json.loads(subprocess.run(["ip", "-j", "route", "show", "default"],
+                                  capture_output=True, check=True).stdout)[0]["dev"]
 tmp = pathlib.Path(tempfile.mkdtemp(prefix="spotify-speaker-e2e-"))
 data, config, token, web = tmp / "data", tmp / "config", None, None
 
@@ -52,8 +56,8 @@ def same(what, got, want):
 
 def start_web():
     global web
-    web = subprocess.Popen([sys.executable, "-I", str(tmp / "player/web.py"), WEB, "127.0.0.1",
-                            "00:00:00:00:00:00", str(data), "Test speaker"], stderr=subprocess.DEVNULL)
+    web = subprocess.Popen([sys.executable, "-I", str(tmp / "player/web.py"), "0.0.0.0:18097", "127.0.0.1 " + LOCAL,
+                            "00:00:00:00:00:00", str(data), "Test speaker", IFACE], stderr=subprocess.DEVNULL)
 
 
 def state(entity=PLAYER):
@@ -94,6 +98,10 @@ def main():
                   " listened REAL NOT NULL DEFAULT 0)")
         c.execute("INSERT INTO plays(started, ended, uri, title, artists, cover) VALUES(1,1,'x','x','x','x')")
     start_web()
+    wait("the page announces its .local name", lambda: socket.gethostbyname(LOCAL) != "127.0.0.1", 20)
+    same("the page answers to it", http("GET", f"http://{WEB}/healthz")[0], 200)
+    same("and to its other name", http("GET", "http://127.0.0.1:18097/healthz")[0], 200)
+    same("but not to unknown names", http("GET", "http://127.0.0.1:18097/healthz", headers={"Host": "evil.example"})[0], 421)
     subprocess.run(["docker", "run", "-d", "--rm", "--name", NAME, "--network", "host",
                     "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-v", f"{config}:/config",
                     "--entrypoint", "python3", image, "-m", "homeassistant", "--config", "/config"],

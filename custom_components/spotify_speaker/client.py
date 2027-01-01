@@ -18,7 +18,7 @@ class SpeakerError(Exception):
 
 
 def normalize_url(text: str) -> str:
-    """Accept "speaker.home.arpa" as well as a full address."""
+    """Accept "speaker.local:8097" as well as a full address."""
     text = text.strip()
     url = yarl.URL(text if "://" in text else f"http://{text}")
     if url.scheme not in ("http", "https") or not url.host:

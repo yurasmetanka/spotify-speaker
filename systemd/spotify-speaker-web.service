@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 
 [Service]
 EnvironmentFile=%h/.config/spotify-speaker.env
-ExecStart=/usr/bin/python3 -I %h/.local/lib/soloist/web.py ${PAGE_LISTEN} ${PAGE_HOST} ${SPEAKER_MAC} %h/docker/appdata/spotify-speaker "${DEVICE_NAME}"
+ExecStart=/usr/bin/python3 -I %h/.local/lib/soloist/web.py ${PAGE_LISTEN} "${PAGE_HOST}" ${SPEAKER_MAC} %h/docker/appdata/spotify-speaker "${DEVICE_NAME}" ${LAN_ONLY_IFACE}
 Restart=always
 RestartSec=5
 NoNewPrivileges=yes

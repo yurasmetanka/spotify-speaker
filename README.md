@@ -18,7 +18,7 @@ Spotify's Soloist program, its API key and the listening history are not in this
 ## Home Assistant
 
 After `./install.sh` and a restart of Home Assistant: **Settings > Devices & services > Add
-integration > Spotify Speaker**, then the address of the page.
+integration > Spotify Speaker**. The suggested address, http://speaker.local:8097, is the default.
 
 - **`media_player.spotify_speaker`**: play, pause, skip, seek, volume, shuffle, repeat, song and cover.
   Changes arrive at once; nothing is polled.
@@ -46,6 +46,11 @@ integration > Spotify Speaker**, then the address of the page.
 explains each line. To use another speaker, pair it and change `SPEAKER_MAC` and `AUDIO_DEVICE`. Apply
 with `systemctl --user restart spotify-speaker` (stops the music).
 
+The page is at http://speaker.local:8097. The page itself announces that name on the home network
+(Avahi must be running, as on most Linux systems). `PAGE_HOST` changes it: another `.local` name, a
+name from your own DNS, or several, separated by spaces. Behind a reverse proxy on port 80, the address
+has no port: route the name to `PAGE_LISTEN` and keep the `Host` header.
+
 The two-way volume link needs a speaker that reports its volume over Bluetooth (AVRCP absolute
 volume). The server's Bluetooth adapter must be `hci0`.
 
@@ -68,7 +73,7 @@ tests/e2e.py    # real page + fake player + throwaway Home Assistant in Docker, 
 
 ## API of the page
 
-Home network only, no login. The `Host` header must be the page's name.
+Home network only, no login. The `Host` header must be one of the names in `PAGE_HOST`.
 
 - `GET /events`: server-sent events, `state` (now and after every change) and `stats`.
 - `POST /do` with the header `X-Speaker: 1` and `{"do": ..., "value": ...}`:

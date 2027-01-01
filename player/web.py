@@ -2,19 +2,23 @@
 """Web page for the Spotify player on the speaker: now playing, controls, history.
 
 Follows "soloist ctl trace", keeps a listening history in SQLite and serves web/index.html.
-Usage: web.py ADDR:PORT HOSTNAME SPEAKER_MAC DATA_DIR DEVICE_NAME
+Usage: web.py ADDR:PORT HOSTNAMES SPEAKER_MAC DATA_DIR DEVICE_NAME INTERFACE
+
+HOSTNAMES is one or more names, separated by spaces. Names ending in .local are announced on
+INTERFACE through Avahi (mDNS); others need DNS.
 
 Soloist also reports, and "ctl" also controls, playback on the account's other devices. The page
 shows, records and controls playback only while this player is the active device.
 """
-import json, os, queue, re, sqlite3, subprocess, sys, threading, time
+import fcntl, json, os, queue, re, socket, sqlite3, struct, subprocess, sys, threading, time
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
-ADDR, HOST, MAC, DATA, NAME = sys.argv[1:6]
+ADDR, HOSTS, MAC, DATA, NAME, IFACE = sys.argv[1:7]
+HOSTS = HOSTS.lower().split()
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOLOIST = os.path.join(HERE, "soloist")
 DB = os.path.join(DATA, "history", "history.db")
@@ -349,6 +353,52 @@ def watch_speaker():
     GLib.MainLoop().run()
 
 
+# ---------------------------------------------------------------- .local name
+
+def address():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:    # 0x8915: SIOCGIFADDR
+        r = fcntl.ioctl(s, 0x8915, struct.pack("256s", IFACE.encode()[:15]))
+    return socket.inet_ntoa(r[20:24])
+
+
+def announce():
+    """Keep the .local names pointing at this server, also after a new address or an Avahi restart."""
+    names = [h for h in HOSTS if h.endswith(".local")]
+    if not names:
+        return
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+    group, at, said = None, None, None
+
+    def avahi(path, iface, method, args=None):
+        r = bus.call_sync("org.freedesktop.Avahi", path, "org.freedesktop.Avahi." + iface, method,
+                          args, None, Gio.DBusCallFlags.NONE, 5000, None).unpack()
+        return r[0] if r else None
+
+    while True:
+        try:
+            ip = address()
+            state = avahi(group, "EntryGroup", "GetState") if group else None
+            if state not in (1, 2) or ip != at:      # not registering or established
+                if group:
+                    old, group = group, None
+                    avahi(old, "EntryGroup", "Free")
+                group, at = avahi("/", "Server", "EntryGroupNew"), ip
+                for n in names:                      # IPv4; 16: no reverse entry, the server has one
+                    avahi(group, "EntryGroup", "AddAddress", GLib.Variant(
+                        "(iiuss)", (socket.if_nametoindex(IFACE), 0, 16, n, ip)))
+                avahi(group, "EntryGroup", "Commit")
+                time.sleep(3)
+                state = avahi(group, "EntryGroup", "GetState")
+            now = f"announced {', '.join(names)} at {ip}" if state in (1, 2) else \
+                f"could not announce {', '.join(names)}: another device may use the name"
+        except (GLib.Error, OSError) as e:
+            group, now = None, f"could not announce {', '.join(names)}: {e}"
+        if now != said:
+            log(now)
+            said = now
+        time.sleep(30)
+
+
 # ---------------------------------------------------------------- web
 
 def command(b):
@@ -408,7 +458,7 @@ class Web(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def known(self):             # stops other sites that point a name at this address
-        if (self.headers.get("Host") or "").split(":")[0].lower() == HOST:
+        if (self.headers.get("Host") or "").split(":")[0].lower() in HOSTS:
             return True
         self.close_connection = True
         self.send(421, {"error": "Unknown host"})
@@ -497,7 +547,7 @@ def main():
     read_expiry()
     ip, port = ADDR.rsplit(":", 1)
     server = Server((ip, int(port)), Web)
-    for job in (follow, refresher, saver, watch_speaker, fill_covers):
+    for job in (follow, refresher, saver, watch_speaker, fill_covers, announce):
         threading.Thread(target=job, daemon=True).start()
     log("listening on", ADDR)
     server.serve_forever()
