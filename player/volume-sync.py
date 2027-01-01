@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""One volume: Spotify's slider <-> the Bluetooth speaker's own level.
+"""One volume: Spotify's slider <-> the Bluetooth speaker's own level. Also the speaker's buttons.
 
 Soloist runs with --volume-passthrough, so it only reports the slider. This helper puts the
 slider's value on the speaker, and the speaker's value (its knob) on the slider. When Spotify
@@ -8,6 +8,10 @@ starts using the player, the speaker's level wins, so playback never starts with
 It also connects the speaker on demand. The speaker hangs up after about 10 minutes without
 music and may then sleep: nothing reconnects it until someone selects this player in Spotify or
 presses play. Playback is held until the speaker is ready, so the start of a song is not lost.
+
+The speaker's play/pause and skip buttons reach Spotify through a media player registered with BlueZ.
+Without one, BlueZ types them on a virtual keyboard that nothing reads on a server. The speaker is
+told whether music plays: its play/pause button needs that to know which of the two to send.
 
 A paused player stays "in use" in Spotify and blocks other people, so it is released after
 RELEASE seconds of pause.
@@ -27,6 +31,9 @@ RELEASE = 600    # s of pause after which other people can use the speaker
 TRIES = 4        # connection attempts per request; then playback stays paused
 GRACE = 2.5      # s after activation in which Spotify's own level is ignored
 ECHO = 1.5       # s in which a reply to our own change is not a new change
+PLAYER = "org.mpris.MediaPlayer2.Player"
+PLAYER_PATH = "/spotify_speaker/player"
+BUTTONS = {"Play": "play", "Pause": "pause", "Stop": "pause", "Next": "next", "Previous": "prev"}
 
 speaker = None                   # last known speaker level, percent
 wanted = None                    # slider value waiting to be applied
@@ -36,6 +43,7 @@ push_timer = 0
 release_timer = 0
 active = playing = False         # Spotify uses this player / is playing on it
 linked = connecting = held = False   # speaker connected / attempt running / playback waits for it
+told = None                          # playback status the speaker knows
 
 
 def log(*a):
@@ -277,6 +285,56 @@ def schedule_push_once():
     return False
 
 
+def playback_status():
+    return "Playing" if playing else "Paused" if active else "Stopped"
+
+
+def tell_speaker():
+    global told
+    if told is not None and told != playback_status():
+        told = playback_status()
+        bus.emit_signal(None, PLAYER_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                        GLib.Variant("(sa{sv}as)", (PLAYER, {"PlaybackStatus": GLib.Variant("s", told)}, [])))
+
+
+def register_player(tries=10):
+    """Offer BlueZ our player, so that it gets the speaker's buttons."""
+    global told
+    told = playback_status()
+    props = {"PlaybackStatus": GLib.Variant("s", told)}
+    for can in ("CanControl", "CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"):
+        props[can] = GLib.Variant("b", True)
+
+    def done(b, result):
+        try:
+            b.call_finish(result)
+            log("speaker buttons ready")
+        except GLib.Error as e:
+            if tries > 1:        # just started: the adapter shows up a little later
+                GLib.timeout_add_seconds(3, register_player, tries - 1)
+            else:
+                log("the speaker's buttons will not work:", e.message)
+
+    bus.call("org.bluez", "/org/bluez/hci0", "org.bluez.Media1", "RegisterPlayer",
+             GLib.Variant("(oa{sv})", (PLAYER_PATH, props)), None, Gio.DBusCallFlags.NONE, 5000, None, done)
+    return False
+
+
+def on_button(_c, _s, _p, _i, method, _args, call):
+    global held
+    call.return_value(None)
+    if not active:               # Spotify plays elsewhere or not at all: not ours to control
+        log(f"button {method}: ignored, Spotify is not using the speaker")
+        return
+    if BUTTONS[method] == "pause":
+        held = False             # don't resume by ourselves after this
+    try:
+        ok = ctl(BUTTONS[method]).returncode == 0
+        log(f"button {method}" + ("" if ok else " (player not ready)"))
+    except subprocess.SubprocessError as e:
+        log(f"button {method} failed:", e)
+
+
 def start_trace():
     p = subprocess.Popen([SOLOIST, "ctl", "-D", DATA, "trace"], stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL)
@@ -317,6 +375,7 @@ def start_trace():
                 on_status(ev.get("status"))
             elif kind == "volume_changed" and isinstance(ev.get("volume"), int):
                 on_slider(ev["volume"])
+            tell_speaker()
         return True
 
     GLib.io_add_watch(p.stdout.fileno(), GLib.IOCondition.IN | GLib.IOCondition.HUP, readable)
@@ -337,6 +396,12 @@ for path, ifaces in objs.items():
         speaker = round(ifaces[TRANSPORT]["Volume"] * 100 / 127)
     if path.endswith(DEV):
         linked = bool(ifaces.get(DEVICE, {}).get("Connected"))
+bus.register_object(PLAYER_PATH, Gio.DBusNodeInfo.new_for_xml(
+    f'<node><interface name="{PLAYER}">' + "".join(f'<method name="{m}"/>' for m in BUTTONS) +
+    "</interface></node>").interfaces[0], on_button)
+# also runs when BlueZ comes back after a restart
+Gio.bus_watch_name_on_connection(bus, "org.bluez", Gio.BusNameWatcherFlags.NONE,
+                                 lambda *_: register_player(), None)
 log("speaker level now:", speaker, "- connected" if linked else "- not connected")
 start_trace()
 GLib.MainLoop().run()

@@ -6,7 +6,7 @@ Marshall amp; nothing else depends on the speaker's brand or model.
 
 | Part | What it does |
 |---|---|
-| `player/volume-sync.py` | One volume for Spotify and the speaker, wakes the speaker on demand, frees it after 10 minutes of pause |
+| `player/volume-sync.py` | One volume for Spotify and the speaker, the speaker's own buttons, wakes the speaker on demand, frees it after 10 minutes of pause |
 | `player/web.py`, `player/web/` | The page: now playing, controls, history. Also the API for Home Assistant |
 | `player/lan-only.c` | Makes Spotify Connect advertise only the home network address |
 | `systemd/` | User services: the player (Spotify Soloist), the two helpers, a weekly player update |
@@ -87,17 +87,22 @@ port 80 in front of `PAGE_LISTEN` and let it pass on the `Host` header.
 **The two-way volume link** needs a speaker that reports its volume over Bluetooth (AVRCP absolute
 volume). The Bluetooth adapter must be `hci0`.
 
+**The speaker's buttons** (play/pause, next, previous) control Spotify while it is using the speaker, and
+do nothing otherwise, so they never touch music on your other devices. Each press is logged:
+`journalctl --user -u spotify-volume-sync`.
+
 ## Change something
 
 Edit here, not the installed copies in `~/.local/lib/soloist`, then:
 
 ```sh
 tests/e2e.py              # real page, fake player, throwaway Home Assistant; about a minute
+tests/buttons.py          # the speaker's buttons, with a fake speaker and player; seconds
 tests/clean_install.sh    # the installer on an empty Ubuntu; or: clean_install.sh debian:trixie
 ./install.sh              # copies what changed; never interrupts the music
 ```
 
-Both tests need Docker. The first one also needs a Home Assistant image: see `HA_IMAGE` in it.
+`e2e.py` and `clean_install.sh` need Docker. The first one also needs a Home Assistant image: see `HA_IMAGE` in it.
 
 ## API of the page
 
