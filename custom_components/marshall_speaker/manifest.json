@@ -1,0 +1,13 @@
+{
+  "domain": "marshall_speaker",
+  "name": "Marshall Speaker",
+  "codeowners": ["@yurasmetanka"],
+  "config_flow": true,
+  "documentation": "https://github.com/yurasmetanka/spotify-marshall",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/yurasmetanka/spotify-marshall/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

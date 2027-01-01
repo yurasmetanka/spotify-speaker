@@ -22,6 +22,7 @@ DEV = "/org/bluez/hci0/dev_" + MAC.replace(":", "_")
 UNIT = "spotify-speaker.service"
 COUNTS = 30                      # s of listening that make a play
 URI = re.compile(r"spotify:(track|episode):[A-Za-z0-9]{22}")
+PLAYABLE = re.compile(r"spotify:(track|episode|album|playlist):[A-Za-z0-9]{22}")
 COVER = "https://i.scdn.co/image/"
 
 lock = threading.RLock()
@@ -351,11 +352,11 @@ def watch_speaker():
 # ---------------------------------------------------------------- web
 
 def command(b):
-    """Validate a request from the page and run it. Returns (status code, message)."""
+    """Validate a request (page or Home Assistant) and run it. Returns (status code, message)."""
     act, val = b.get("do"), b.get("value")
-    if act == "here":            # bring playback to the speaker, optionally with a track
-        if val is not None and not (isinstance(val, str) and URI.fullmatch(val)):
-            return 400, "Unknown track"
+    if act == "here":            # bring playback to the speaker, optionally with something to play
+        if val is not None and not (isinstance(val, str) and PLAYABLE.fullmatch(val)):
+            return 400, "Not a Spotify song, episode, album or playlist"
         if not state["active"]:
             if ctl("activate").returncode:
                 return 502, "The player did not answer"
@@ -368,6 +369,10 @@ def command(b):
         return 409, "The speaker is not in use"
     elif act in ("play", "pause", "next", "prev"):
         args = [act]
+    elif act == "release":       # stop, and free the speaker for other people
+        if state["status"] in ("playing", "buffering") and ctl("pause").returncode:
+            return 502, "The player did not accept that"
+        args = ["deactivate"]
     elif act in ("volume", "seek") and type(val) is int and 0 <= val <= (100 if act == "volume" else 86400000):
         args = [act, str(val)]
     elif act == "shuffle" and type(val) is bool:

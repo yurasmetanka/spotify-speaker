@@ -1,0 +1,32 @@
+{
+  "config": {
+    "abort": {
+      "reconfigure_successful": "The address was changed."
+    },
+    "error": {
+      "cannot_connect": "No speaker server answers at this address.",
+      "invalid_url": "This is not a web address."
+    },
+    "step": {
+      "user": {
+        "data": { "url": "Address" },
+        "data_description": { "url": "The address of the speaker's web page." },
+        "description": "Connect to the server that plays Spotify on the speaker."
+      },
+      "reconfigure": {
+        "data": { "url": "Address" },
+        "data_description": { "url": "The address of the speaker's web page." }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "bluetooth": { "name": "Bluetooth" }
+    }
+  },
+  "exceptions": {
+    "not_playable": {
+      "message": "Only Spotify songs, episodes, albums and playlists can be played. Use a link such as https://open.spotify.com/playlist/..."
+    }
+  }
+}
